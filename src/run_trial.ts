@@ -71,6 +71,10 @@ export function run_trial(
   const trustKey = keyList[0] ?? "f";
   const keepKey = keyList[1] ?? "j";
   const triggerMap = (settings.triggers ?? {}) as Record<string, unknown>;
+  const trigger = (name: string): number | null => {
+    const value = triggerMap[name];
+    return value == null ? null : Number(value);
+  };
 
   const partnerCueDuration = Number(settings.partner_cue_duration ?? 0.6);
   const preDecisionFixationDuration = Number(settings.pre_decision_fixation_duration ?? 0.6);
@@ -97,7 +101,10 @@ export function run_trial(
     },
     stim_id: "partner_cue"
   });
-  partnerCue.show({ duration: partnerCueDuration }).to_dict();
+  partnerCue.show({
+    duration: partnerCueDuration,
+    onset_trigger: trigger(`${parsed.condition}_partner_cue_onset`)
+  }).to_dict();
 
   const preDecisionFixation = trial.unit("pre_decision_fixation").addStim(stimBank.get("fixation"));
   set_trial_context(preDecisionFixation, {
@@ -114,7 +121,10 @@ export function run_trial(
     },
     stim_id: "fixation"
   });
-  preDecisionFixation.show({ duration: preDecisionFixationDuration }).to_dict();
+  preDecisionFixation.show({
+    duration: preDecisionFixationDuration,
+    onset_trigger: trigger(`${parsed.condition}_pre_decision_fixation_onset`)
+  }).to_dict();
 
   const decision = trial.unit("decision").addStim(
     stimBank.get_and_format("decision_panel", {
@@ -147,6 +157,7 @@ export function run_trial(
       keys: [trustKey, keepKey],
       correct_keys: [trustKey, keepKey],
       duration: decisionDuration,
+      onset_trigger: trigger(`${parsed.condition}_decision_onset`),
       response_trigger: Number(triggerMap.decision_response ?? 50),
       timeout_trigger: Number(triggerMap.decision_timeout ?? 51)
     })
@@ -192,11 +203,26 @@ export function run_trial(
     task_factors: {
       stage: "decision_confirmation",
       condition: parsed.condition,
+      choice_label: (snapshot: TrialSnapshot) => snapshot.units.decision?.choice_label ?? "timeout",
+      trusted: (snapshot: TrialSnapshot) => snapshot.units.decision?.trusted ?? false,
+      timed_out: (snapshot: TrialSnapshot) => snapshot.units.decision?.timed_out ?? true,
       block_idx
     },
-    stim_id: "decision_confirmation"
+    stim_id: (snapshot: TrialSnapshot) => {
+      const choice = String(snapshot.units.decision?.choice_label ?? "timeout");
+      if (choice === "invest") {
+        return "decision_invest";
+      }
+      if (choice === "keep") {
+        return "decision_keep";
+      }
+      return "decision_timeout";
+    }
   });
-  decisionConfirmation.show({ duration: decisionConfirmationDuration }).to_dict();
+  decisionConfirmation.show({
+    duration: decisionConfirmationDuration,
+    onset_trigger: trigger("decision_confirmation_onset")
+  }).to_dict();
 
   const outcomeFeedback = trial
     .unit("outcome_feedback")
@@ -221,11 +247,24 @@ export function run_trial(
     task_factors: {
       stage: "outcome_feedback",
       condition: parsed.condition,
+      trusted: (snapshot: TrialSnapshot) => snapshot.units.decision?.trusted ?? false,
+      invested: (snapshot: TrialSnapshot) =>
+        (snapshot.units.decision?.outcome_payload as TrustOutcomeRecord | undefined)?.invested ?? 0,
+      returned: (snapshot: TrialSnapshot) =>
+        (snapshot.units.decision?.outcome_payload as TrustOutcomeRecord | undefined)?.returned ?? 0,
+      earned: (snapshot: TrialSnapshot) =>
+        (snapshot.units.decision?.outcome_payload as TrustOutcomeRecord | undefined)?.earned ?? 0,
+      total_earned: (snapshot: TrialSnapshot) =>
+        (snapshot.units.decision?.outcome_payload as TrustOutcomeRecord | undefined)?.total_earned ??
+        controller.total_earned,
       block_idx
     },
     stim_id: "outcome_feedback"
   });
-  outcomeFeedback.show({ duration: outcomeFeedbackDuration }).to_dict();
+  outcomeFeedback.show({
+    duration: outcomeFeedbackDuration,
+    onset_trigger: trigger("outcome_feedback_onset")
+  }).to_dict();
 
   const iti = trial.unit("iti").addStim(stimBank.get("fixation"));
   set_trial_context(iti, {
@@ -241,7 +280,7 @@ export function run_trial(
     },
     stim_id: "fixation"
   });
-  iti.show({ duration: itiDuration }).to_dict();
+  iti.show({ duration: itiDuration, onset_trigger: trigger("iti_onset") }).to_dict();
 
   trial.finalize((snapshot, _runtime, helpers) => {
     const outcome = snapshot.units.decision?.outcome_payload as TrustOutcomeRecord | undefined;

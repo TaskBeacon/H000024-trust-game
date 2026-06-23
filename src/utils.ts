@@ -14,7 +14,7 @@ export function parse_trust_condition(condition: string): PlannedTrustCondition 
 }
 
 export function summarizeBlock(rows: ReducedTrialRow[], blockId: string): {
-  trust_rate: string;
+  trust_rate: number;
   block_earned: number;
   total_earned: number;
 } {
@@ -24,7 +24,7 @@ export function summarizeBlock(rows: ReducedTrialRow[], blockId: string): {
   const blockEarned = blockRows.reduce((sum, row) => sum + Number(row.earned ?? 0), 0);
   const totalEarned = rows.length > 0 ? Number(rows[rows.length - 1].total_earned ?? 0) : 0;
   return {
-    trust_rate: `${((trustedN / n) * 100).toFixed(1)}%`,
+    trust_rate: trustedN / n,
     block_earned: blockEarned,
     total_earned: totalEarned
   };

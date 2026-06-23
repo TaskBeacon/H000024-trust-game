@@ -1,3 +1,5 @@
+import { PythonRandom } from "psyflow-web";
+
 export interface PartnerProfile {
   label: string;
   return_ratio: number;
@@ -27,32 +29,27 @@ export interface TrustOutcomeRecord {
   total_earned: number;
 }
 
-function makeSeededRandom(seed: number): () => number {
-  let value = seed >>> 0;
-  return () => {
-    value = (value + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(value ^ (value >>> 15), 1 | value);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function uniform(rng: () => number, low: number, high: number): number {
-  return low + (high - low) * rng();
-}
-
-function shuffleInPlace<T>(values: T[], rng: () => number): void {
-  for (let index = values.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(rng() * (index + 1));
-    [values[index], values[swapIndex]] = [values[swapIndex], values[index]];
-  }
-}
-
 function clampRatio(value: number): number {
   if (!Number.isFinite(value)) {
     return 0.33;
   }
   return Math.max(0, Math.min(1, value));
+}
+
+function uniform(rng: PythonRandom, low: number, high: number): number {
+  return low + (high - low) * rng.random();
+}
+
+function pythonRound(value: number): number {
+  const floor = Math.floor(value);
+  const fraction = value - floor;
+  if (fraction < 0.5) {
+    return floor;
+  }
+  if (fraction > 0.5) {
+    return floor + 1;
+  }
+  return floor % 2 === 0 ? floor : floor + 1;
 }
 
 export class Controller {
@@ -62,7 +59,7 @@ export class Controller {
   readonly seed: number;
   readonly enable_logging: boolean;
 
-  private readonly rng: () => number;
+  private readonly rng: PythonRandom;
   private readonly profiles: Record<string, PartnerProfile>;
   private history: TrustOutcomeRecord[] = [];
   total_earned = 0;
@@ -80,7 +77,7 @@ export class Controller {
     this.return_noise_ratio = Math.max(0, Number(args.return_noise_ratio ?? 0));
     this.seed = Number(args.seed ?? 24024);
     this.enable_logging = args.enable_logging !== false;
-    this.rng = makeSeededRandom(this.seed);
+    this.rng = new PythonRandom(this.seed);
     this.profiles = this.build_profiles(args.partner_profiles);
   }
 
@@ -138,7 +135,7 @@ export class Controller {
     for (let index = 0; index < nTrials; index += 1) {
       scheduled.push(validConditions[index % validConditions.length]);
     }
-    shuffleInPlace(scheduled, this.rng);
+    this.rng.shuffle(scheduled);
 
     const planned: PlannedTrustCondition[] = [];
     scheduled.forEach((condition, index) => {
@@ -169,7 +166,7 @@ export class Controller {
       const noiseSpan = multiplied_amount * this.return_noise_ratio;
       expected += uniform(this.rng, -noiseSpan, noiseSpan);
     }
-    const rounded = Math.round(expected);
+    const rounded = pythonRound(expected);
     return Math.max(0, Math.min(multiplied_amount, rounded));
   }
 

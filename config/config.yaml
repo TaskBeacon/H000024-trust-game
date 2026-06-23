@@ -41,7 +41,7 @@ window:
   monitor_distance_cm: 60
 
 task:
-  task_name: trust_game_preview
+  task_name: trust_game
   save_path: ./outputs/human
   total_blocks: 3
   total_trials: 72
@@ -153,7 +153,7 @@ stimuli:
     type: text
     text: |
       第 {block_num}/{total_blocks} 区块结束
-      投资率：{trust_rate}
+      投资率：{trust_rate:.1%}
       本区块收益：{block_earned} 分
       累计收益：{total_earned} 分
 
@@ -184,6 +184,9 @@ triggers:
     high_trust_partner_cue_onset: 20
     medium_trust_partner_cue_onset: 21
     low_trust_partner_cue_onset: 22
+    high_trust_pre_decision_fixation_onset: 23
+    medium_trust_pre_decision_fixation_onset: 24
+    low_trust_pre_decision_fixation_onset: 25
     high_trust_decision_onset: 30
     medium_trust_decision_onset: 31
     low_trust_decision_onset: 32
