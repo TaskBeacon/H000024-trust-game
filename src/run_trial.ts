@@ -32,7 +32,7 @@ function resolveChoiceState(response: unknown, trustKey: string, keepKey: string
   if (choiceLabel === "keep") {
     return { trusted: false, kept: true, timed_out: false, choice_label: choiceLabel };
   }
-  return { trusted: false, kept: true, timed_out: true, choice_label: choiceLabel };
+  return { trusted: false, kept: false, timed_out: true, choice_label: choiceLabel };
 }
 
 function resolveOutcomePayload(
@@ -168,6 +168,8 @@ export function run_trial(
       kept: (snapshot: TrialSnapshot) => resolveChoiceState(snapshot.units.decision?.response, trustKey, keepKey).kept,
       timed_out: (snapshot: TrialSnapshot) =>
         resolveChoiceState(snapshot.units.decision?.response, trustKey, keepKey).timed_out,
+      response_trigger: (snapshot: TrialSnapshot) => snapshot.units.decision?.timed_out ? null : trigger("decision_response"),
+      timeout_trigger: (snapshot: TrialSnapshot) => snapshot.units.decision?.timed_out ? trigger("decision_timeout") : null,
       outcome_payload: (snapshot: TrialSnapshot) =>
         resolveOutcomePayload(
           snapshot,
@@ -294,7 +296,7 @@ export function run_trial(
     helpers.setTrialState("trusted", choiceState.trusted);
     helpers.setTrialState("kept", choiceState.kept);
     helpers.setTrialState("timed_out", choiceState.timed_out);
-    helpers.setTrialState("choice_rt", snapshot.units.decision?.rt ?? null);
+    helpers.setTrialState("choice_rt", choiceState.timed_out ? null : snapshot.units.decision?.rt ?? null);
     helpers.setTrialState("endowment", outcome?.endowment ?? controller.endowment);
     helpers.setTrialState("invested", outcome?.invested ?? 0);
     helpers.setTrialState("multiplied_amount", outcome?.multiplied_amount ?? 0);

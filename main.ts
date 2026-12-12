@@ -19,7 +19,7 @@ import {
 import configText from "./config/config.yaml?raw";
 import { Controller } from "./src/controller";
 import { run_trial } from "./src/run_trial";
-import { summarizeBlock, summarizeOverall } from "./src/utils";
+import { parse_trust_condition, summarizeBlock, summarizeOverall } from "./src/utils";
 
 function buildWaitTrial(
   meta: { trial_id: string; condition: string; trial_index: number },
@@ -32,7 +32,7 @@ function buildWaitTrial(
     block_id: blockId,
     trial_index: meta.trial_index,
     condition: meta.condition
-  });
+  }).excludeFromReduced();
   trial.unit(unitLabel).addStim(...stimInputs).waitAndContinue();
   return trial.build();
 }
@@ -42,7 +42,6 @@ export async function run(root: HTMLElement): Promise<void> {
   const settings = TaskSettings.from_dict(parsed.task_config);
   const subInfo = new SubInfo(parsed.subform_config);
   const stimBank = new StimBank(parsed.stim_config);
-  const controller = Controller.from_dict(parsed.controller_config);
 
   settings.triggers = parsed.trigger_config;
   settings.controller = parsed.controller_config;
@@ -57,13 +56,16 @@ export async function run(root: HTMLElement): Promise<void> {
     stimBank,
     buildTrials: (): CompiledTrial[] => {
       reset_trial_counter();
+      const controller = Controller.from_dict(parsed.controller_config);
       const compiledTrials: CompiledTrial[] = [];
       const trialPerBlock = Math.max(1, Number(settings.trial_per_block ?? settings.trials_per_block ?? 1));
       const totalBlocks = Math.max(1, Number(settings.total_blocks ?? 1));
-      const conditions = (Array.isArray(settings.conditions)
-        ? settings.conditions
-        : ["high_trust", "medium_trust", "low_trust"]
-      ).map(String);
+      const conditions = settings.conditions;
+      if (settings.key_list.join(",") !== "f,j" || settings.endowment !== controller.endowment
+          || settings.transfer_multiplier !== controller.transfer_multiplier
+          || settings.total_trials !== trialPerBlock * totalBlocks) {
+        throw new Error("Task keys, payoffs or block sizes conflict with the protocol");
+      }
 
       compiledTrials.push(
         buildWaitTrial(
@@ -81,8 +83,8 @@ export async function run(root: HTMLElement): Promise<void> {
             seconds: 3,
             block_id: blockId,
             trial_id_prefix: `countdown_${blockId}`,
-            stim: { color: "black", height: 3.5 }
-          })
+            stim: { color: "black", height: 48 }
+          }).map(trial => ({ ...trial, exclude_from_reduced: true }))
         );
 
         const plannedConditions = controller.prepare_block({
@@ -96,8 +98,13 @@ export async function run(root: HTMLElement): Promise<void> {
             trial_id: next_trial_id(),
             block_id: blockId,
             trial_index: trialIndex,
-            condition: "trust"
+            condition: parse_trust_condition(condition).condition
           });
+          trial.setTrialState("subject_id", settings.subject_id);
+          trial.setTrialState("run_mode", settings.preview_mode === "demo" ? "demo" : "human");
+          trial.setTrialState("schedule_seed", controller.seed);
+          trial.setTrialState("return_seed", controller.seed + 1);
+          trial.setTrialState("block_idx", blockIndex);
           run_trial(trial, condition, {
             settings,
             stimBank,
